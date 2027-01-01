@@ -70,6 +70,12 @@ export class WalletService {
 
   // ── Get or create wallet ───────────────────────────────────────────
   async getOrCreate(orgId: string): Promise<WalletDocument> {
+    // A user without an organization (super admin, or one whose organization was deleted) has
+    // orgId = null, and `new ObjectId(null)` is a fresh random id: every call would create
+    // another wallet that belongs to nobody.
+    if (!orgId || !Types.ObjectId.isValid(orgId)) {
+      throw new BadRequestException('No organization is linked to this account');
+    }
     let wallet = await this.walletModel.findOne({
       organization: new Types.ObjectId(orgId),
     });
@@ -815,11 +821,13 @@ export class WalletService {
 
   // ── Admin: all org wallets (sorted by lowest credits) ─────────────
   async getAllWallets() {
-    return this.walletModel
+    const wallets = await this.walletModel
       .find({})
       .populate('organization', 'name slug status isReseller reseller')
       .sort({ transactional: 1 })
       .exec();
+    // populate() leaves null where the organization no longer exists.
+    return wallets.filter((w) => w.organization);
   }
 
   // ── Map message category string → WalletCategory ──────────────────
