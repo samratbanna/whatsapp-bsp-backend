@@ -488,7 +488,7 @@ describe('BillingService — balance purchase (reseller client)', () => {
     await expect(
       service.buyWithBalance(ORG, USER, { items: { transactional: 1000 } }),
     ).rejects.toThrow(
-      /Transactional messages are not available in that quantity/,
+      /Utility messages are not available in that quantity/,
     );
     expect(w.wallet(ORG).balancePaise).toBe(50_000);
   });

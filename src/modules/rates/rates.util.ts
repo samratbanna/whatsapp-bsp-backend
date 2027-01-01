@@ -14,11 +14,16 @@ export interface PricedItem {
   amountPaise: number;
 }
 
+/** Display names. The stored and API value of Utility stays `transactional`. */
 export const LABEL: Record<WalletCategory, string> = {
-  transactional: 'Transactional',
+  transactional: 'Utility',
   promotional: 'Promotional',
   authentication: 'Authentication',
 };
+
+/** Display name for the middle of a sentence: "500 utility credits". */
+export const categoryName = (category: WalletCategory) =>
+  LABEL[category].toLowerCase();
 
 export const emptyRates = (): Rates => ({
   transactional: null,
@@ -70,12 +75,15 @@ export function totals(items: { amountPaise: number }[], gstPercent: number) {
   return { subtotalPaise, gstPaise, totalPaise: subtotalPaise + gstPaise };
 }
 
-/** "1,000 transactional + 500 promotional" */
+/** "1,000 utility + 500 promotional" */
 export function describeItems(
   items: { category: WalletCategory; quantity: number }[],
 ): string {
   return items
-    .map((i) => `${i.quantity.toLocaleString('en-IN')} ${i.category}`)
+    .map(
+      (i) =>
+        `${i.quantity.toLocaleString('en-IN')} ${categoryName(i.category)}`,
+    )
     .join(' + ');
 }
 

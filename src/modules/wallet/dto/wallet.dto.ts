@@ -20,7 +20,7 @@ export class AddCreditsDto {
   @IsEnum(TransactionReason)
   reason: TransactionReason;
 
-  @ApiPropertyOptional({ example: 'Client paid ₹500 cash — adding 1000 transactional' })
+  @ApiPropertyOptional({ example: 'Client paid ₹500 cash — adding 1000 utility' })
   @IsString()
   @IsOptional()
   description?: string;

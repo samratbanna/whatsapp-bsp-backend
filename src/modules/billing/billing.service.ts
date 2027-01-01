@@ -24,6 +24,7 @@ import { RatesService } from '../rates/rates.service';
 import {
   LABEL,
   PricedItem,
+  categoryName,
   describeItems,
   priceItems,
   rupees,
@@ -317,8 +318,8 @@ export class BillingService {
           credits: item.quantity,
           performedBy: userId,
           netAddedOn: 'receiver',
-          fromDescription: `Sold ${item.quantity} ${item.category} credits to ${org.name} @ ${item.ratePaise}p — order ${no}`,
-          toDescription: `Bought ${item.quantity} ${item.category} credits @ ${item.ratePaise}p — order ${no}`,
+          fromDescription: `Sold ${item.quantity} ${categoryName(item.category)} credits to ${org.name} @ ${item.ratePaise}p — order ${no}`,
+          toDescription: `Bought ${item.quantity} ${categoryName(item.category)} credits @ ${item.ratePaise}p — order ${no}`,
         });
         moved.push(item);
       }
@@ -716,7 +717,7 @@ export class BillingService {
         credits: item.quantity,
         reference: `order:${order.orderNumber}:${item.category}`,
         reason: TransactionReason.PURCHASE,
-        description: `Bought ${item.quantity} ${item.category} credits @ ${item.ratePaise}p — order ${order.orderNumber}`,
+        description: `Bought ${item.quantity} ${categoryName(item.category)} credits @ ${item.ratePaise}p — order ${order.orderNumber}`,
         performedBy: order.paidVia === 'manual' ? 'admin' : order.gateway,
       });
     }

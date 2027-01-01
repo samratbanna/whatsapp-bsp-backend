@@ -12,7 +12,7 @@ import { WalletTxQueryDto } from '../wallet/dto/wallet.dto';
 import { OrgStatus } from '../../common/enums';
 import { RatesService } from '../rates/rates.service';
 import { RatesDto } from '../rates/dto/rates.dto';
-import { readRates } from '../rates/rates.util';
+import { categoryName, readRates } from '../rates/rates.util';
 import { BillingService } from '../billing/billing.service';
 import { PageQueryDto, SalesQueryDto } from '../billing/dto/billing.dto';
 import {
@@ -133,7 +133,9 @@ export class ResellerService {
           'allocate',
         );
       } catch (e: any) {
-        creditErrors.push(`${category}: ${e?.message ?? 'transfer failed'}`);
+        creditErrors.push(
+          `${categoryName(category)}: ${e?.message ?? 'transfer failed'}`,
+        );
       }
     }
 
@@ -331,16 +333,16 @@ export class ResellerService {
             credits,
             performedBy: userId,
             netAddedOn: 'receiver',
-            fromDescription: `Allocated ${credits} ${category} credits to ${client.name}${note}`,
-            toDescription: `${credits} ${category} credits added by ${reseller.name}${note}`,
+            fromDescription: `Allocated ${credits} ${categoryName(category)} credits to ${client.name}${note}`,
+            toDescription: `${credits} ${categoryName(category)} credits added by ${reseller.name}${note}`,
           })
         : await this.walletService.transferCredits(clientId, resellerId, {
             category,
             credits,
             performedBy: userId,
             netAddedOn: 'sender',
-            fromDescription: `${credits} ${category} credits withdrawn by ${reseller.name}${note}`,
-            toDescription: `Took back ${credits} ${category} credits from ${client.name}${note}`,
+            fromDescription: `${credits} ${categoryName(category)} credits withdrawn by ${reseller.name}${note}`,
+            toDescription: `Took back ${credits} ${categoryName(category)} credits from ${client.name}${note}`,
           });
 
     const [resellerCredits, clientCredits] =

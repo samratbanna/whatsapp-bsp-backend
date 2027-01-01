@@ -15,6 +15,7 @@ import {
   DeductCreditsDto, PartnerTopupDto,
   UpdateWalletSettingsDto, WalletTxQueryDto,
 } from './dto/wallet.dto';
+import { categoryName } from '../rates/rates.util';
 
 export type CreditBalances = Record<WalletCategory, number>;
 
@@ -283,7 +284,7 @@ export class WalletService {
       credits: dto.credits,
       creditsBefore: creditsAfter - dto.credits,
       creditsAfter,
-      description: dto.description || `${dto.credits} ${dto.category} credits added`,
+      description: dto.description || `${dto.credits} ${categoryName(dto.category)} credits added`,
       performedBy: adminId,
     });
 
@@ -311,7 +312,7 @@ export class WalletService {
     if (!wallet) {
       const current = await this.getOrCreate(orgId);
       throw new BadRequestException(
-        `Cannot deduct ${dto.credits} from ${dto.category}. Current balance: ${current[dto.category]}.`,
+        `Cannot deduct ${dto.credits} from ${categoryName(dto.category)}. Current balance: ${current[dto.category]}.`,
       );
     }
     const creditsAfter = wallet[dto.category] as number;
@@ -325,7 +326,7 @@ export class WalletService {
       credits: dto.credits,
       creditsBefore: creditsAfter + dto.credits,
       creditsAfter,
-      description: dto.description || `Admin deducted ${dto.credits} ${dto.category} credits`,
+      description: dto.description || `Admin deducted ${dto.credits} ${categoryName(dto.category)} credits`,
       performedBy: adminId,
     });
 
@@ -405,7 +406,7 @@ export class WalletService {
         creditsBefore: creditsAfter - credits,
         creditsAfter,
         reference,
-        description: input.description || `${credits} ${category} credits purchased`,
+        description: input.description || `${credits} ${categoryName(category)} credits purchased`,
         performedBy: input.performedBy,
       });
     } catch (e: any) {
@@ -480,7 +481,7 @@ export class WalletService {
     if (!from) {
       const current = await this.getOrCreate(fromOrgId);
       throw new BadRequestException(
-        `Insufficient ${category} credits. Available: ${current[category]}, requested: ${credits}.`,
+        `Insufficient ${categoryName(category)} credits. Available: ${current[category]}, requested: ${credits}.`,
       );
     }
 
@@ -595,7 +596,7 @@ export class WalletService {
       const current = await this.getOrCreate(orgId);
       if (current.blockOnEmpty) {
         throw new BadRequestException(
-          `Insufficient ${category} message credits. Current: ${current[category]}. Please contact admin to top up.`,
+          `Insufficient ${categoryName(category)} message credits. Current: ${current[category]}. Please contact admin to top up.`,
         );
       }
       // blockOnEmpty off: the send goes ahead at zero balance; only usage is counted.
@@ -619,7 +620,7 @@ export class WalletService {
       message: messageId ? new Types.ObjectId(messageId) : undefined,
       campaign: campaignId ? new Types.ObjectId(campaignId) : undefined,
       metaMessageId,
-      description: `1 ${category} credit used`,
+      description: `1 ${categoryName(category)} credit used`,
     });
 
     // Low credits alert — flip the flag atomically so only one send logs it.
@@ -788,7 +789,7 @@ export class WalletService {
           credits: expired[category],
           creditsBefore: expired[category],
           creditsAfter: 0,
-          description: `${expired[category]} unused ${category} credits expired — no recharge in ${CREDIT_VALIDITY_DAYS} days`,
+          description: `${expired[category]} unused ${categoryName(category)} credits expired — no recharge in ${CREDIT_VALIDITY_DAYS} days`,
           performedBy: 'system',
         })),
       );
