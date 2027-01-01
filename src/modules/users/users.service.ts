@@ -174,6 +174,17 @@ export class UsersService {
     await user.save();
   }
 
+  /** Super admin sets a new password without knowing the old one. */
+  async resetPassword(id: string, newPassword: string): Promise<void> {
+    const password = await bcrypt.hash(newPassword, 12);
+    // Dropping the refresh token signs the user out everywhere once the current access token
+    // expires, so whoever had the old password does not keep a live session.
+    const user = await this.userModel
+      .findByIdAndUpdate(id, { password, refreshToken: null })
+      .exec();
+    if (!user) throw new NotFoundException('User not found');
+  }
+
   async suspend(id: string): Promise<UserDocument> {
     return this.update(id, { status: UserStatus.SUSPENDED });
   }

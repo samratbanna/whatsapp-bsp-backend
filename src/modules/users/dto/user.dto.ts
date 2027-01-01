@@ -12,6 +12,7 @@ import {
   ApiPropertyOptional,
   OmitType,
   PartialType,
+  PickType,
 } from '@nestjs/swagger';
 import { FeaturePermission, Role, UserStatus } from '../../../common/enums';
 
@@ -75,6 +76,10 @@ export class ChangePasswordDto {
   })
   newPassword: string;
 }
+
+export class ResetPasswordDto extends PickType(ChangePasswordDto, [
+  'newPassword',
+] as const) {}
 
 export class CreateOrganizationUserDto extends OmitType(CreateUserDto, [
   'organizationId',

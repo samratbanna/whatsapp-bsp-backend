@@ -10,7 +10,7 @@ import {
   UseGuards,
   Patch,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -22,6 +22,7 @@ import {
   ChangePasswordDto,
   CreateOrganizationUserDto,
   CreateUserDto,
+  ResetPasswordDto,
   UpdateOrganizationUserDto,
   UpdateUserDto,
 } from './dto/user.dto';
@@ -122,6 +123,14 @@ export class UsersController {
   @Roles(Role.SUPER_ADMIN)
   activate(@Param('id') id: string) {
     return this.usersService.activate(id);
+  }
+
+  @Patch(':id/reset-password')
+  @UseGuards(RolesGuard)
+  @Roles(Role.SUPER_ADMIN)
+  @ApiOperation({ summary: "Set a new password for a user (e.g. an organization's admin)" })
+  resetPassword(@Param('id') id: string, @Body() dto: ResetPasswordDto) {
+    return this.usersService.resetPassword(id, dto.newPassword);
   }
 
   @Delete(':id')
