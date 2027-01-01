@@ -3,16 +3,18 @@ import {
   Get,
   Post,
   Body,
+  Param,
   Query,
   UseGuards,
   UseInterceptors,
   Req,
 } from '@nestjs/common';
-import { ApiTags, ApiSecurity } from '@nestjs/swagger';
+import { ApiOperation, ApiTags, ApiSecurity } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { ApiKeyGuard } from '../api-keys/guards/api-key.guard';
 import { RequestLoggerInterceptor } from './interceptors/request-logger.interceptor';
 import { MessagesService } from '../messages/messages.service';
+import { MessageHistoryQueryDto } from '../messages/dto/message.dto';
 import { TemplatesService } from '../templates/templates.service';
 import { WabaService } from '../waba/waba.service';
 import { ContactsService } from '../contacts/contacts.service';
@@ -86,6 +88,18 @@ export class PublicApiController {
     };
   }
 
+  @ApiOperation({ summary: 'Message history with delivery status, newest first' })
+  @Get('messages')
+  getMessages(@Req() req: any, @Query() query: MessageHistoryQueryDto) {
+    return this.messagesService.getHistory(req.orgId, query);
+  }
+
+  @ApiOperation({ summary: 'One message and its current status, by the messageId a send returned' })
+  @Get('messages/:messageId')
+  getMessage(@Req() req: any, @Param('messageId') messageId: string) {
+    return this.messagesService.getHistoryItem(req.orgId, messageId);
+  }
+
   @Get('templates')
   getTemplates(@Req() req: any, @Query() query: any) {
     const orgId = req.orgId;
@@ -129,6 +143,7 @@ export class PublicApiController {
     return this.contactsService.findAll(orgId, query);
   }
 
+  @ApiOperation({ summary: 'Organization wallet: message credits per category and money balance (₹)' })
   @Get('wallet/credits')
   getWalletCredits(@Req() req: any) {
     return this.walletService.getCredits(req.orgId);

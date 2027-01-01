@@ -112,3 +112,5 @@ export class Message {
 
 export const MessageSchema = SchemaFactory.createForClass(Message);
 MessageSchema.index({ organization: 1, from: 1, createdAt: -1 });
+// Message history, newest first. _id breaks ties so a message never repeats across pages.
+MessageSchema.index({ organization: 1, createdAt: -1, _id: -1 });

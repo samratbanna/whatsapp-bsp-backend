@@ -280,9 +280,13 @@ GET /api/v1/public/v1/wallet/credits
 
 ```json
 { "transactional": 4820, "promotional": 1200, "authentication": 300,
+  "balance": 1250.5,
   "blockOnEmpty": true,
   "thresholds": { "transactional": 100, "promotional": 100, "authentication": 20 } }
 ```
+
+Pehle teen = bache hue message credits. `balance` = wallet ka paisa **rupaye me** (reseller ke
+client ke liye; baaki organizations me `0` rahega).
 
 Credit **Meta call se pehle** kat-ta hai. Credit khatam = **400**, message jata hi nahi.
 
@@ -348,22 +352,65 @@ logic mat banao. `X-Request-Id` zaroor log karo, support ke liye wahi handle hai
 
 ---
 
-## 10. Delivery status — ye abhi nahi milta
+## 10. Message history aur delivery status
 
-Saaf baat: **bheje hue message ka delivered/read/failed status aapko nahi milega.**
+### Saare messages, ek-ek karke status ke saath
 
-- Koi outbound delivery callback/webhook register nahi kar sakte
-- Koi public "message status" read endpoint nahi hai
-- Status sirf BSP ke apne DB aur uske admin UI ke socket me jaata hai
+```
+GET /api/v1/public/v1/messages?page=1&limit=50
+```
 
-Response ka `messageId` asli WhatsApp `wamid` hai — **use store zaroor karo**, taaki aage
-jab kabhi status endpoint ya callback aaye to correlate kar sako.
+```json
+{ "data": [{
+    "messageId": "wamid.HBgMOTE5...", "direction": "outbound",
+    "from": "919000000000", "to": "919876543210",
+    "type": "template", "status": "delivered",
+    "failureReason": null, "creditRefunded": false,
+    "content": { "templateName": "order_confirmation", "templateLanguage": "en" },
+    "campaignId": null,
+    "createdAt": "2027-01-01T10:00:00.000Z", "sentAt": "2027-01-01T10:00:00.000Z",
+    "deliveredAt": "2027-01-01T10:00:03.000Z", "readAt": null, "failedAt": null }],
+  "total": 1240, "page": 1, "limit": 50, "pages": 25 }
+```
+
+Naya message sabse pehle. Organization ke saare **saved** messages aate hain — API, campaign,
+inbox, aur customer ke bheje hue bhi.
+
+| Query param | Kya karta hai |
+|---|---|
+| `status` | `queued`, `sent`, `delivered`, `read`, `failed` |
+| `direction` | `outbound` (aapne bheja) ya `inbound` (customer ne bheja). Na do to dono |
+| `phone` | Ek customer ke messages. `91` ke saath ya bina, dono chalega |
+| `startDate`, `endDate` | ISO 8601, jaise `2027-01-01T18:29:59Z`. Sirf date doge to us din ki **UTC midnight** maani jayegi |
+| `page`, `limit` | `limit` max **200** |
+
+Poori history nikalni ho to `endDate` fix rakho aur `page` badhate jao — warna beech me naye
+messages aane se pages khisak jaate hain aur kuch messages do baar milte hain.
+
+### Ek message ka status
+
+```
+GET /api/v1/public/v1/messages/{messageId}
+```
+
+`messageId` wahi jo send response me mila tha, **URL-encode karke** (`encodeURIComponent`).
+Response upar wali list ka ek item hai. Na mile to **404**.
+
+### Dhyan do
+
+- **Jo send Meta ne turant reject kar diya (send call par 400), wo history me nahi aata** — uska
+  koi message record banta hi nahi. `failed` matlab Meta ne accept kiya tha, baad me fail hua.
+- **AI auto-reply aur flow-builder ke bheje messages history me nahi aate** — wo abhi save nahi hote.
+- Delivery callback/webhook abhi nahi hai, status poll karna padega. 100 requests/minute ki limit
+  isme bhi lagti hai — ek-ek message poll karne se behtar hai list `limit=200` ke saath lo.
+
+Response ka `messageId` asli WhatsApp `wamid` hai — **use store zaroor karo**, status isi se
+milega.
 
 > Purane deployments me ye field fake timestamp (`msg_live_…`) return karti thi. Agar aapko
 > `messageId` me `msg_live_` dikhe to BSP purana chal raha hai — update karwao.
 
-Isliye **apna khud ka log rakho.** Ye optional nahi hai — iske bina "message gaya ya nahi"
-ka koi jawab hi nahi hoga.
+**Apna khud ka log phir bhi rakho** — jo send turant reject hua, uska record sirf aapke paas hoga.
 
 ---
 
@@ -385,8 +432,8 @@ aapka worker atka dega.
 
 **4. Har attempt ka log likho — including jo bheje hi nahi gaye.**
 Ek append-only table: kisko, kaunsa template, kya payload, kya response, `wamid`, aur
-**kyun skip kiya** (number nahi tha / number galat tha / feature off tha). Delivery status
-milta nahi (§10), to ye log hi aapka ekmaatra jawab hai jab koi kahe "mujhe message nahi aaya".
+**kyun skip kiya** (number nahi tha / number galat tha / feature off tha). `wamid` se
+delivery status milta hai (§10), par skip ya turant reject hue sends ka jawab sirf is log me hai.
 
 **5. Base URL, template name, language aur variable mapping — sab config se aaye.**
 Template Meta ke approval se bandha hai aur badalta rehta hai. Har baar code deploy karna

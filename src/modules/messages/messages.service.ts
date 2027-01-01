@@ -5,7 +5,10 @@ import {
   Message, MessageDocument, MessageDirection,
   MessageStatus, MessageType,
 } from './schemas/message.schema';
-import { SendTextDto, SendTemplateDto, SendMediaDto, MessageQueryDto } from './dto/message.dto';
+import {
+  SendTextDto, SendTemplateDto, SendMediaDto,
+  MessageQueryDto, MessageHistoryQueryDto,
+} from './dto/message.dto';
 import { WabaService } from '../waba/waba.service';
 import { MetaApiService } from '../../common/services/meta-api.service';
 import { WalletService } from '../wallet/wallet.service';
@@ -321,6 +324,89 @@ export class MessagesService {
     ]);
 
     return { data: messages, total, page, limit, pages: Math.ceil(total / limit) };
+  }
+
+  // ── Message history for the public API (X-API-Key) ────────────────
+  async getHistory(orgId: string, query: MessageHistoryQueryDto) {
+    const filter: any = { organization: new Types.ObjectId(orgId) };
+    if (query.status) filter.status = query.status;
+    if (query.direction) filter.direction = query.direction;
+    if (query.phone) {
+      const phones = MessagesService.phoneVariants(query.phone);
+      filter.$or = [{ from: { $in: phones } }, { to: { $in: phones } }];
+    }
+    if (query.startDate || query.endDate) {
+      filter.createdAt = {};
+      if (query.startDate) filter.createdAt.$gte = new Date(query.startDate);
+      if (query.endDate) filter.createdAt.$lte = new Date(query.endDate);
+    }
+
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 50;
+
+    const [messages, total] = await Promise.all([
+      this.messageModel
+        .find(filter)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean()
+        .exec(),
+      this.messageModel.countDocuments(filter),
+    ]);
+
+    return {
+      data: messages.map((m) => MessagesService.toHistoryItem(m)),
+      total,
+      page,
+      limit,
+      pages: Math.ceil(total / limit),
+    };
+  }
+
+  // `messageId` is whatever the send endpoints returned: Meta's wamid, or our own _id when
+  // Meta gave none.
+  async getHistoryItem(orgId: string, messageId: string) {
+    const organization = new Types.ObjectId(orgId);
+    const message = await this.messageModel
+      .findOne(
+        /^[a-f\d]{24}$/i.test(messageId)
+          ? { organization, _id: new Types.ObjectId(messageId) }
+          : { organization, metaMessageId: messageId },
+      )
+      .lean()
+      .exec();
+    if (!message) throw new NotFoundException('Message not found');
+    return MessagesService.toHistoryItem(message);
+  }
+
+  private static toHistoryItem(m: any) {
+    return {
+      messageId: m.metaMessageId || m._id.toString(),
+      direction: m.direction,
+      from: m.from,
+      to: m.to,
+      type: m.type,
+      status: m.status,
+      failureReason: m.failureReason ?? null,
+      creditRefunded: m.creditRefunded ?? false,
+      content: m.content ?? {},
+      campaignId: m.campaign?.toString() ?? null,
+      createdAt: m.createdAt,
+      sentAt: m.sentAt ?? null,
+      deliveredAt: m.deliveredAt ?? null,
+      readAt: m.readAt ?? null,
+      failedAt: m.failedAt ?? null,
+    };
+  }
+
+  // Inbound numbers arrive from Meta as 91XXXXXXXXXX, while `to` is stored exactly as the caller
+  // sent it, so one customer can appear in several forms.
+  private static phoneVariants(phone: string): string[] {
+    const digits = phone.replace(/\D/g, '');
+    const local = /^91\d{10}$/.test(digits) ? digits.slice(2) : digits;
+    if (local.length !== 10) return [digits, `+${digits}`];
+    return [local, `91${local}`, `+91${local}`];
   }
 
   // ── Conversation threads (unique contacts) ─────────────────────────
