@@ -32,6 +32,8 @@ function matches(doc: any, filter: Record<string, any>): boolean {
     const v = doc[k];
     if (cond && typeof cond === 'object' && !(cond instanceof Types.ObjectId)) {
       if ('$gte' in cond) return v >= cond.$gte;
+      // Like Mongo, a missing field never satisfies a range condition.
+      if ('$lte' in cond) return v != null && v <= cond.$lte;
       if ('$ne' in cond) {
         return Array.isArray(v)
           ? !v.some((x) => same(x, cond.$ne))
@@ -39,6 +41,7 @@ function matches(doc: any, filter: Record<string, any>): boolean {
       }
       if ('$in' in cond) return cond.$in.some((x: any) => same(x, v));
     }
+    if (cond === null) return v == null; // null matches a missing field too
     return same(v, cond);
   });
 }
@@ -74,11 +77,12 @@ export function fakeWalletModels() {
       wallets.push(w);
       return w;
     }),
-    findOneAndUpdate: jest.fn(async (f: any, u: any) => {
+    findOneAndUpdate: jest.fn(async (f: any, u: any, opts?: any) => {
       const w = wallets.find((x) => matches(x, f));
       if (!w) return null;
+      const before = { ...w };
       apply(w, u);
-      return { ...w };
+      return opts?.new ? { ...w } : before;
     }),
     updateOne: jest.fn(async (f: any, u: any) => {
       const w = wallets.find((x) => matches(x, f));
@@ -88,7 +92,20 @@ export function fakeWalletModels() {
     }),
   };
 
+  const chain = (rows: any[]) => {
+    const q: any = {
+      sort: () => q,
+      skip: () => q,
+      limit: () => q,
+      lean: () => q,
+      exec: async () => rows,
+    };
+    return q;
+  };
   const txModel: any = {
+    find: jest.fn((q: any) =>
+      chain(txs.filter((t) => matches(t, q)).reverse()),
+    ),
     findOne: jest.fn(async (q: any) => txs.find((t) => matches(t, q)) ?? null),
     create: jest.fn(async (doc: any) => {
       const row = { _id: new Types.ObjectId(), ...doc };
@@ -103,16 +120,6 @@ export function fakeWalletModels() {
   };
 
   const balanceTxs: any[] = [];
-  const chain = (rows: any[]) => {
-    const q: any = {
-      sort: () => q,
-      skip: () => q,
-      limit: () => q,
-      lean: () => q,
-      exec: async () => rows,
-    };
-    return q;
-  };
   const balanceTxModel: any = {
     create: jest.fn(async (doc: any) => {
       const row = { _id: new Types.ObjectId(), createdAt: new Date(), ...doc };

@@ -18,6 +18,10 @@ import {
 
 export type CreditBalances = Record<WalletCategory, number>;
 
+/** With credit expiry on, credits left this long after the last recharge are removed. */
+export const CREDIT_VALIDITY_DAYS = 365;
+const CREDIT_VALIDITY_MS = CREDIT_VALIDITY_DAYS * 24 * 60 * 60 * 1000;
+
 export interface CreditOnceInput {
   category: WalletCategory;
   credits: number;
@@ -167,7 +171,13 @@ export class WalletService {
       direction === 'credit'
         ? { organization }
         : { organization, balancePaise: { $gte: amountPaise } },
-      { $inc: { balancePaise: delta } },
+      {
+        $inc: { balancePaise: delta },
+        // Loading money is a recharge; the refund of a failed purchase is not.
+        ...(input.reason === BalanceReason.RESELLER_ADD
+          ? { $set: { lastRechargeAt: new Date() } }
+          : {}),
+      },
       { new: true },
     );
     if (!wallet) {
@@ -258,7 +268,7 @@ export class WalletService {
       { organization },
       {
         $inc: { [f.balance]: dto.credits, [f.added]: dto.credits },
-        $set: { [f.alert]: false }, // reset alert flag on top-up
+        $set: { [f.alert]: false, lastRechargeAt: new Date() }, // reset alert flag on top-up
       },
       { new: true },
     ))!;
@@ -368,7 +378,7 @@ export class WalletService {
       { organization, topupRefs: { $ne: reference } },
       {
         $inc: { [f.balance]: credits, [f.added]: credits },
-        $set: { [f.alert]: false },
+        $set: { [f.alert]: false, lastRechargeAt: new Date() },
         // Bounded: the ledger row below is the long-term record; this only has to cover the
         // gap between the increment and that row being written.
         $push: { topupRefs: { $each: [reference], $slice: -200 } },
@@ -457,6 +467,9 @@ export class WalletService {
     const receiverInc: Record<string, number> = { [f.balance]: credits };
     if (input.netAddedOn === 'receiver') receiverInc[f.added] = credits;
     else senderInc[f.added] = -credits;
+    const receiverSet: Record<string, unknown> = { [f.alert]: false };
+    // Credits a reseller takes back from a client are not a recharge of the reseller's wallet.
+    if (input.netAddedOn === 'receiver') receiverSet.lastRechargeAt = new Date();
 
     // 1. Debit the sender — only if it has enough.
     const from = await this.walletModel.findOneAndUpdate(
@@ -476,7 +489,7 @@ export class WalletService {
     try {
       to = await this.walletModel.findOneAndUpdate(
         { organization: toOrg },
-        { $inc: receiverInc, $set: { [f.alert]: false } },
+        { $inc: receiverInc, $set: receiverSet },
         { new: true },
       );
       if (!to) throw new Error('receiver wallet not found');
@@ -717,6 +730,100 @@ export class WalletService {
     this.logger.log(
       `Bulk refund: org=${orgId} cat=${category} +${failedCount} credits (campaign=${campaignId})`,
     );
+  }
+
+  // ── Credit expiry (organizations that have it switched on) ─────────
+  /** When the last recharge was, and when whatever is left from it expires. */
+  async getCreditValidity(orgId: string) {
+    const wallet = await this.getOrCreate(orgId);
+    const lastRechargeAt = await this.lastRechargeOf(wallet);
+    return {
+      validityDays: CREDIT_VALIDITY_DAYS,
+      credits: balancesOf(wallet),
+      lastRechargeAt,
+      expiresAt: new Date(lastRechargeAt.getTime() + CREDIT_VALIDITY_MS),
+    };
+  }
+
+  /**
+   * Remove every unused message credit if the wallet has gone CREDIT_VALIDITY_DAYS without a
+   * recharge. Returns what was removed, or null if nothing was due. The money balance is never
+   * touched. The caller decides whether the organization has expiry switched on.
+   */
+  async expireUnusedCredits(orgId: string): Promise<CreditBalances | null> {
+    const organization = new Types.ObjectId(orgId);
+    const cutoff = new Date(Date.now() - CREDIT_VALIDITY_MS);
+
+    const current = await this.walletModel.findOne({ organization });
+    if (!current) return null;
+    if (!current.lastRechargeAt) {
+      // `null` also matches a missing field; a recharge landing right now wins.
+      await this.walletModel.updateOne(
+        { organization, lastRechargeAt: null },
+        { $set: { lastRechargeAt: await this.lastRechargeOf(current) } },
+      );
+    }
+
+    // The date is checked by the update itself, so a recharge that lands first is never wiped.
+    // Without `new: true` this returns the wallet as it was, i.e. exactly what was removed.
+    const before = await this.walletModel.findOneAndUpdate(
+      { organization, lastRechargeAt: { $lte: cutoff } },
+      { $set: { transactional: 0, promotional: 0, authentication: 0 } },
+    );
+    if (!before) return null;
+
+    const expired = balancesOf(before);
+    const categories = Object.values(WalletCategory).filter((c) => expired[c] > 0);
+    if (!categories.length) return null;
+
+    const summary = categories.map((c) => `${expired[c]} ${c}`).join(', ');
+    try {
+      await this.txModel.insertMany(
+        categories.map((category) => ({
+          organization,
+          wallet: before._id,
+          type: TransactionType.DEBIT,
+          reason: TransactionReason.EXPIRY,
+          category,
+          credits: expired[category],
+          creditsBefore: expired[category],
+          creditsAfter: 0,
+          description: `${expired[category]} unused ${category} credits expired — no recharge in ${CREDIT_VALIDITY_DAYS} days`,
+          performedBy: 'system',
+        })),
+      );
+    } catch (e: any) {
+      this.logger.error(
+        `Credit expiry org=${orgId}: removed ${summary} but ledger rows not written: ${e?.message}`,
+      );
+    }
+    this.logger.log(`Credits expired: org=${orgId} ${summary}`);
+    return expired;
+  }
+
+  /** Falls back to the ledger, then to the wallet's creation, for wallets without the field. */
+  private async lastRechargeOf(wallet: WalletDocument): Promise<Date> {
+    if (wallet.lastRechargeAt) return wallet.lastRechargeAt;
+    const organization = wallet.organization;
+    const [credit, money] = await Promise.all([
+      this.txModel
+        .find({ organization, type: TransactionType.CREDIT })
+        .sort({ createdAt: -1 })
+        .limit(1)
+        .lean()
+        .exec(),
+      this.balanceTxModel
+        .find({ organization, reason: BalanceReason.RESELLER_ADD })
+        .sort({ createdAt: -1 })
+        .limit(1)
+        .lean()
+        .exec(),
+    ]);
+    const dates = [credit[0], money[0], wallet]
+      .map((d: any) => d?.createdAt as Date | undefined)
+      .filter((d): d is Date => !!d)
+      .map((d) => d.getTime());
+    return dates.length ? new Date(Math.max(...dates)) : new Date();
   }
 
   // ── Update wallet settings ─────────────────────────────────────────

@@ -158,6 +158,12 @@ export class Organization {
   @Prop({ type: String, enum: ['admin', 'self_signup', 'reseller'], default: 'admin' })
   source: 'admin' | 'self_signup' | 'reseller';
 
+  // ── Credit expiry ────────────────────────────────────────────────
+  // Super admin only. On: message credits still unused 365 days after the wallet's last recharge
+  // are removed (OrganizationsService.expireUnusedCredits). Off: credits never expire.
+  @Prop({ default: false })
+  creditExpiryEnabled: boolean;
+
   // ── Message rates ────────────────────────────────────────────────
   // What this organization pays per message, in paise. Direct customers and resellers: set by
   // the super admin; a category left empty uses the default rate. Reseller clients: set by the

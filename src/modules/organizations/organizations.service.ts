@@ -3,8 +3,10 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  Logger,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { Model, Types } from 'mongoose';
 import { randomBytes } from 'crypto';
 import {
@@ -39,6 +41,8 @@ export interface OrgListFilter {
 
 @Injectable()
 export class OrganizationsService {
+  private readonly logger = new Logger(OrganizationsService.name);
+
   constructor(
     @InjectModel(Organization.name)
     private orgModel: Model<OrganizationDocument>,
@@ -193,6 +197,38 @@ export class OrganizationsService {
     // The new reseller sets its own selling price.
     org.rates = undefined;
     return org.save();
+  }
+
+  // ── Credit expiry ──────────────────────────────────────────────────
+
+  /** `expiresAt` is filled in even while the setting is off: it is what turning it on would do. */
+  async getCreditExpiry(id: string) {
+    const org = await this.findOne(id);
+    return {
+      enabled: !!org.creditExpiryEnabled,
+      ...(await this.walletService.getCreditValidity(id)),
+    };
+  }
+
+  /** Super admin turns expiry of unused credits on or off. Takes effect at the next nightly run. */
+  async setCreditExpiry(id: string, enabled: boolean) {
+    const org = await this.orgModel
+      .findByIdAndUpdate(id, { $set: { creditExpiryEnabled: enabled } }, { new: true })
+      .exec();
+    if (!org) throw new NotFoundException('Organization not found');
+    this.logger.log(`Credit expiry ${enabled ? 'ON' : 'OFF'}: org=${id}`);
+    return this.getCreditExpiry(id);
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_2AM)
+  async expireUnusedCredits(): Promise<void> {
+    const orgs = await this.orgModel.find({ creditExpiryEnabled: true }).select('_id').lean().exec();
+    for (const org of orgs) {
+      const id = org._id.toString();
+      await this.walletService
+        .expireUnusedCredits(id)
+        .catch((e: any) => this.logger.error(`Credit expiry org=${id}: ${e?.message}`));
+    }
   }
 
   async findClientsPage(

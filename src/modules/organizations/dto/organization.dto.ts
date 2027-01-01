@@ -242,6 +242,15 @@ export class SetResellerDto {
   enabled!: boolean;
 }
 
+export class SetCreditExpiryDto {
+  @ApiProperty({
+    example: true,
+    description: 'Remove unused message credits 365 days after the last recharge',
+  })
+  @IsBoolean()
+  enabled!: boolean;
+}
+
 export class AssignResellerDto {
   @ApiProperty({
     example: '662e8d31fc13ae5f86000123',

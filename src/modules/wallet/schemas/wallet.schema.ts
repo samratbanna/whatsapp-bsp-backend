@@ -39,6 +39,11 @@ export class Wallet {
   // money itself) and the client spends it on messages at the rates the reseller set.
   @Prop({ type: Number, default: 0, min: 0 }) balancePaise: number;
 
+  // When this wallet was last recharged. Written in the same update that adds the credits, so the
+  // expiry job can make "no recharge since" part of its own update. Missing on wallets that
+  // predate it; WalletService.lastRechargeOf() works it out from the ledger.
+  @Prop({ type: Date }) lastRechargeAt?: Date;
+
   // Last partner top-up references applied to this wallet. The balance increment and the
   // reference are written in one atomic update, so a retried top-up can never credit twice.
   // Hidden: only partnerTopup() reads it, and no save() elsewhere ever touches it.
@@ -71,7 +76,7 @@ export enum TransactionReason {
   REFUND        = 'refund',        // Meta failure refund
   ADJUSTMENT    = 'adjustment',    // correction
   BONUS         = 'bonus',         // free credits
-  EXPIRY        = 'expiry',        // credits expired (future)
+  EXPIRY        = 'expiry',        // unused for CREDIT_VALIDITY_DAYS after the last recharge (per-organization setting)
   PURCHASE      = 'purchase',      // bought online (website plan via Airpay, or a partner like Swaad Boss)
   TRANSFER      = 'transfer',      // moved between a reseller and one of its clients (see counterparty)
 }

@@ -20,6 +20,7 @@ import {
   AssignResellerDto,
   CreateOrganizationDto,
   OrgListQueryDto,
+  SetCreditExpiryDto,
   SetResellerDto,
   UpdateOrganizationDto,
 } from './dto/organization.dto';
@@ -72,6 +73,22 @@ export class OrganizationsController {
   @ApiOperation({ summary: 'Move an organization under a reseller, or detach it (resellerId: null)' })
   assignReseller(@Param('id') id: string, @Body() dto: AssignResellerDto) {
     return this.orgsService.assignReseller(id, dto.resellerId ?? null);
+  }
+
+  @Get(':id/credit-expiry')
+  @ApiOperation({
+    summary: 'Credit expiry setting, last recharge, and the date unused credits expire (if on)',
+  })
+  getCreditExpiry(@Param('id') id: string) {
+    return this.orgsService.getCreditExpiry(id);
+  }
+
+  @Patch(':id/credit-expiry')
+  @ApiOperation({
+    summary: 'Turn expiry of unused message credits (365 days after the last recharge) on or off',
+  })
+  setCreditExpiry(@Param('id') id: string, @Body() dto: SetCreditExpiryDto) {
+    return this.orgsService.setCreditExpiry(id, dto.enabled);
   }
 
   @Get(':id/clients')
