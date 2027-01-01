@@ -26,7 +26,7 @@ interface CreateOrganizationOptions {
   /** Onboard the new organization as a client of this reseller. */
   resellerId?: string;
   source?: 'admin' | 'self_signup' | 'reseller';
-  /** Starting status. Defaults to trial. */
+  /** Starting status. Defaults to active. */
   status?: OrgStatus;
 }
 
@@ -90,17 +90,13 @@ export class OrganizationsService {
       slug = await this.uniqueSlug(dto.name);
     }
 
-    const trialEndsAt = new Date();
-    trialEndsAt.setDate(trialEndsAt.getDate() + 14);
-
     const org = new this.orgModel({
       ...dto,
       slug,
-      trialEndsAt,
       timezone: dto.timezone || 'Asia/Kolkata',
       reseller: options.resellerId ? new Types.ObjectId(options.resellerId) : null,
       source: options.source ?? (options.resellerId ? 'reseller' : 'admin'),
-      ...(options.status ? { status: options.status } : {}),
+      status: options.status ?? OrgStatus.ACTIVE,
     });
 
     const saved = await org.save();

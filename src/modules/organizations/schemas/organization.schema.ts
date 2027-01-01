@@ -103,9 +103,10 @@ export class Organization {
   @Prop({ trim: true })
   website?: string;
 
-  @Prop({ enum: OrgStatus, default: OrgStatus.TRIAL })
+  @Prop({ enum: OrgStatus, default: OrgStatus.ACTIVE })
   status: OrgStatus;
 
+  /** Only set on organizations created before trials were dropped. */
   @Prop({ type: Date })
   trialEndsAt?: Date;
 

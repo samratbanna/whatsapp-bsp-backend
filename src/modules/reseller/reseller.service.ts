@@ -99,7 +99,6 @@ export class ResellerService {
       createAdminUser: true,
       resellerId,
       source: 'reseller',
-      // The reseller has already sold this client a plan; there is no trial to run.
       status: OrgStatus.ACTIVE,
     });
     const clientId = client._id.toString();
